@@ -97,6 +97,9 @@ MCP 使用 HTTP Basic 登录身份：用户名为知屿登录邮箱，密码为�
 | GET `/documents/:id/export` | — | `text/markdown` 下载 |
 | GET `/teams/:teamId/search?q=...` | — | `{documents}`，仅可见摘要 |
 | GET `/teams/:teamId/audit` | — | `{events}`，仅 owner/admin |
+| GET `/spaces/:spaceId/attention` | — | `{items: AttentionItem[]}`，仅浏览器 session，返回此空间内当前可读且配置了复核日期或到期日期的文档 |
+
+`AttentionItem` 为 `{documentId,responsibleUserId,responsibleName,reviewAt,dueAt}`。已完成复核且没有到期日期的文档不会列出。文档及其所有父文档均须对当前用户可读，且不会包含其他空间或团队的内容。
 
 `Revision` 为 `{id,version,title,body,createdAt,authorName}`。历史列表未请求分页或metadataOnly时返回正文；每次内容修改与恢复均生成新版本历史快照；恢复和删除仅 owner/admin。Document ACL 仅 owner/admin 可设置；创建 restricted 文档也只允许 owner/admin。Document `inherit` 使用空间可访问能力；`restricted` 要求用户既能进入空间又有 document grant。空间权限与文档权限逐层取最小值，document grant 不得绕过 restricted 空间。`canEdit` 与 `canManage` 必须按当前请求的 ACL 计算；文档管理（ACL、删除、恢复）仅 owner/admin。所有正文、列表、搜索、历史及导出在服务端按当前 ACL 过滤，无权资源返回 404。
 
@@ -118,4 +121,4 @@ MCP 使用 HTTP Basic 登录身份：用户名为知屿登录邮箱，密码为�
 
 以下列表 REST 路由支持 `offset`（默认 `0`，非负整数）与 `limit`（默认 `100`，范围 1–100），并在授权过滤后返回具体列表与 `{hasMore,nextOffset}`。适用路由：`GET /teams/:teamId/spaces`、`GET /spaces/:spaceId/documents`、`GET /teams/:teamId/search`、`GET /documents/:id/revisions`、`GET /teams/:teamId/members`、`GET /teams/:teamId/invitations`、`GET /teams/:teamId/audit`。有下一页时 `nextOffset` 为下一页起点；无下一页为 `null`。未传分页时保持现有 REST 行为；带分页参数的请求按参数分页。
 
-搜索接受可选 `spaceId`。服务端先验证该空间属于路径中的团队并且当前用户可读。空间过滤先于文档 ACL 过滤、全文匹配与分页；跨团队或无权空间返回 404。
+搜索接受可选 `spaceId`。标题命中排在仅正文命中之前，两组内均按最近更新时间降序排列，时间相同时按文档 ID 排序。正文匹配位置较深时，`excerpt` 返回首次命中附近的文字。服务端先验证该空间属于路径中的团队并且当前用户可读。空间过滤先于文档 ACL 过滤、全文匹配与分页；跨团队或无权空间返回 404。
