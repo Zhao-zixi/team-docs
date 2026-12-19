@@ -47,7 +47,7 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   await expect(page.getByRole("alert")).toContainText("新密码需要8–128个Unicode字符");
   await page.getByLabel("密码").fill(adminPassword);
   await page.getByRole("button", { name: "创建团队空间" }).click();
-  await expect(page.getByRole("heading", { name: "给团队知识，一个好去处。" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "知识库视图" })).toBeVisible();
 
   await page.getByRole("button", { name: "邮箱与邀请" }).click();
   const mailDialog = page.getByRole("dialog");
@@ -127,7 +127,7 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   await viewerPage.getByLabel("姓名（已有账号可留空）").fill("E2E 阅读者");
   await viewerPage.getByLabel("密码").fill(viewerPassword);
   await viewerPage.getByRole("button", { name: "接受邀请并加入" }).click();
-  await expect(viewerPage.getByRole("heading", { name: "给团队知识，一个好去处。" })).toBeVisible();
+  await expect(viewerPage.getByRole("navigation", { name: "知识库视图" })).toBeVisible();
 
   await membersDialog.getByRole("button", { name: "关闭对话框" }).click();
   await page.getByRole("button", { name: "新建知识库" }).click();
@@ -138,7 +138,7 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   const spaceTitle = page.locator(".doc-nav-title h1");
   const spaceActions = page.locator(".space-title-actions");
   await expect(spaceTitle).toHaveText("文档库使用说明");
-  await expect(page.getByRole("button", { name: "折叠文档列表" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "知识库视图" })).toBeVisible();
   const assertSpaceHeadingLayout = async (width: number) => {
     const layout = await page.evaluate(() => {
       const title = document.querySelector(".doc-nav-title h1")!;
@@ -183,9 +183,9 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   await expect(spaceTitle).toBeVisible();
   await expect(page.locator(".doc-nav")).toBeVisible();
   await expect(spaceActions.getByRole("button", { name: "新建文档" })).toBeVisible();
-  await expect(page.locator(".pane-edge-toggle")).toHaveCount(2);
+  await expect(page.locator(".pane-edge-toggle")).toHaveCount(1);
   await expect(page.locator(".pane-edge-toggle").first()).toBeHidden();
-  await expect(page.locator(".pane-edge-toggle").last()).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "知识库视图" })).toBeVisible();
   await assertSpaceHeadingLayout(375);
   await page.screenshot({ path: "test-results/screenshots/space-heading-mobile-375.png" });
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -422,7 +422,7 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   await reviewerPage.getByLabel("姓名（已有账号可留空）").fill("E2E 审阅管理员");
   await reviewerPage.getByLabel("密码").fill("审阅者密码包含足够多Unicode字符2048");
   await reviewerPage.getByRole("button", { name: "接受邀请并加入" }).click();
-  await expect(reviewerPage.getByRole("heading", { name: "给团队知识，一个好去处。" })).toBeVisible();
+  await expect(reviewerPage.getByRole("navigation", { name: "知识库视图" })).toBeVisible();
   await reviewerMembersDialog.getByRole("button", { name: "关闭对话框" }).click();
 
   await page.getByRole("button", { name: "知识库审阅规则" }).click();
@@ -695,12 +695,13 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   await expect(currentGrandchildRow).toBeVisible();
 
   await page.getByRole("button", { name: "折叠“分页填充-001”子文档" }).click();
-  const searchBox = page.getByRole("textbox", { name: "搜索团队文档" });
+  const searchBox = page.getByLabel("搜索团队文档");
   await searchBox.fill(grandchildTitle);
-  const searchedGrandchild = page.locator(".document-link").filter({ hasText: grandchildTitle });
+  const searchedGrandchild = page.locator(".ts-search-hit").filter({ hasText: grandchildTitle });
   await expect(searchedGrandchild).toBeVisible();
-  await expect(searchedGrandchild).toHaveAttribute("data-document-depth", "0");
-  await expect(page.locator(".document-tree-toggle")).toHaveCount(0);
+  await expect(searchedGrandchild).toContainText("文档库使用说明");
+  await expect(searchedGrandchild.locator(".document-tree-toggle")).toHaveCount(0);
+  await expect(currentGrandchildRow).toBeHidden();
   await searchBox.fill("");
   await expect(page.getByRole("button", { name: "展开“分页填充-001”子文档" })).toHaveAttribute("aria-expanded", "false");
   await expect(currentGrandchildRow).toBeHidden();
@@ -709,7 +710,9 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   await expect(page.locator(".doc-nav-title h1")).toHaveText("团队知识库");
   expect(new URL(page.url()).searchParams.get("doc")).toBeNull();
   expect(new URL(page.url()).searchParams.get("team")).toBe(new URL(urlBeforeSpaceSwitch).searchParams.get("team"));
-  expect(new URL(page.url()).searchParams.get("space")).toBe(new URL(urlBeforeSpaceSwitch).searchParams.get("space"));
+  expect(new URL(page.url()).searchParams.get("space")).not.toBe(new URL(urlBeforeSpaceSwitch).searchParams.get("space"));
+  await page.reload();
+  await expect(page.locator(".doc-nav-title h1")).toHaveText("团队知识库");
   await expect(page.getByText("访问权限或文档状态已变化")).toHaveCount(0);
   await page.locator(".space-link").filter({ hasText: "文档库使用说明" }).click();
   await expect(page.locator(".doc-nav-title h1")).toHaveText("文档库使用说明");
@@ -783,6 +786,7 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   await page.setViewportSize({ width: 1440, height: 1000 });
   await parentTreeRow.click();
   await expect(page.getByRole("heading", { name: "分页填充-001" })).toBeVisible();
+  await page.getByRole("button", { name: "更多文档操作" }).click();
   await page.getByRole("button", { name: "删除文档" }).click();
   await expect(page.locator(".toast[role=status]")).toContainText("包含 1 个子文档，不能删除");
   await page.locator(".document-link").filter({ hasText: "团队公开说明" }).click();
@@ -889,6 +893,7 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   await expect(spaceAccessDialog.getByLabel("访问范围")).toBeDisabled();
   await spaceAccessStarted;
   await spaceAccessDialog.getByRole("button", { name: "关闭对话框" }).click();
+  await page.getByRole("button", { name: "更多文档操作" }).click();
   await page.getByRole("button", { name: "访问权限", exact: true }).click();
   const documentAccessDialog = page.getByRole("dialog");
   const documentAccessRange = documentAccessDialog.getByLabel("访问范围");
@@ -921,6 +926,7 @@ test("real API flow: setup, mail invites, edit, ACL, conflict recovery and deep-
   let releaseAccessRead!: () => void;
   const accessReadGate = new Promise<void>(resolve => { releaseAccessRead = resolve; });
   await page.route(`**/api/documents/${restrictedDocId}/access`, async route => { if (route.request().method() === "GET") { const response = await route.fetch(); await accessReadGate; await route.fulfill({ response }); } else await route.continue(); });
+  await page.getByRole("button", { name: "更多文档操作" }).click();
   await page.getByRole("button", { name: "访问权限", exact: true }).click();
   const accessDialog = page.getByRole("dialog");
   const accessRange = accessDialog.getByLabel("访问范围");

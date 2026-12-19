@@ -20,8 +20,10 @@ export function MarkdownEditor({ value, onChange, disabled, onValidityChange }: 
   const onChangeRef = useRef(onChange), onValidityRef = useRef(onValidityChange);
   useEffect(() => { onChangeRef.current = onChange; onValidityRef.current = onValidityChange; }, [onChange, onValidityChange]);
   const editor = useEditor({
+    // Mount after React commits the lazy editor. A suspended render can be discarded.
+    immediatelyRender: false,
     extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false }, underline: false }), Markdown, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell, TaskList, TaskItem.configure({ nested: false })],
-    content: value,
+    content: "",
     contentType: "markdown",
     editable: !disabled,
     onUpdate: ({ editor, transaction }) => {
@@ -35,12 +37,12 @@ export function MarkdownEditor({ value, onChange, disabled, onValidityChange }: 
       setWarning(""); onChangeRef.current(result.markdown);
     },
   });
-  useEffect(() => { if (editor && editor.getMarkdown() !== value) editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false }); }, [editor, value]);
+  useEffect(() => { if (mode === "rich" && !invalid && editor && !editor.isDestroyed && editor.getMarkdown() !== value) editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false }); }, [editor, value, mode, invalid]);
   useEffect(() => { editor?.setEditable(!disabled); }, [disabled, editor]);
   const switchToRich = () => {
     const check = parseSupportedMarkdown(value);
     if (!check.ok) { setWarning(`此文档含有富文本暂不支持的 Markdown 语法（${check.reason}）。已保留原文，请使用源码模式编辑。`); return; }
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false });
     let reason: string | undefined;
     let output = "";
@@ -52,12 +54,12 @@ export function MarkdownEditor({ value, onChange, disabled, onValidityChange }: 
     setInvalid(false); setStructureInvalid(false); onValidityRef.current?.(false); setWarning(""); setMode("rich");
   };
   const downloadRichDraft = () => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     const blob = new Blob([JSON.stringify(editor.getJSON(), null, 2)], { type: "application/json;charset=utf-8" });
     const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = "teamshelf-rich-draft.json"; link.click(); URL.revokeObjectURL(link.href);
   };
   return <div className="markdown-editor">
-    <div className="editor-head"><div className="segmented" role="tablist" aria-label="编辑模式"><button type="button" role="tab" aria-selected={mode === "source"} onClick={() => { if(structureInvalid){setWarning("请先在富文本模式修复当前结构，或下载富文本草稿；切换会丢失无法用 Markdown 表示的内容。");return;} setMode("source"); setInvalid(false); onValidityRef.current?.(false); setWarning(""); }}>源码</button><button type="button" role="tab" aria-selected={mode === "rich"} onClick={switchToRich}>富文本</button></div><span className="editor-help">正文以 Markdown 保存</span></div>
+    <div className="editor-head"><div className="segmented" role="tablist" aria-label="编辑模式"><button type="button" role="tab" aria-selected={mode === "source"} onClick={() => { if(structureInvalid){setWarning("请先在富文本模式修复当前结构，或下载富文本草稿；切换会丢失无法用 Markdown 表示的内容。");return;} setMode("source"); setInvalid(false); onValidityRef.current?.(false); setWarning(""); }}>源码</button><button type="button" role="tab" disabled={!editor} aria-selected={mode === "rich"} onClick={switchToRich}>富文本</button></div><span className="editor-help">正文以 Markdown 保存</span></div>
     {warning && <div className="inline-note" role="status">{warning}{invalid&&mode==="rich"&&<button className="text-button" type="button" onClick={downloadRichDraft}><Download size={14}/>下载富文本草稿</button>}</div>}
     {mode === "source" ? <textarea aria-label="Markdown 正文" className="source-editor" value={value} disabled={disabled} maxLength={512000} onChange={e => onChange(e.target.value)} spellCheck={false} /> : <>
       <div className="toolbar" role="toolbar" aria-label="格式工具">
