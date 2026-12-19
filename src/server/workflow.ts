@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { DocumentWorkflow, TeamReminderSettings } from '../shared/types.js';
-import { getDocumentAccess } from './acl.js';
+import type { AttentionItem, DocumentWorkflow, TeamReminderSettings } from '../shared/types.js';
+import { getDocumentAccess, getSpaceAccess } from './acl.js';
 import { requireUserId } from './auth.js';
 import type { AppContext } from './context.js';
 import { transaction } from './db.js';
@@ -14,6 +14,7 @@ import { validateBody, validateParams } from './validation.js';
 const Id = z.string().uuid();
 const DocumentParams = z.object({ id: Id }).strict();
 const TeamParams = z.object({ teamId: Id }).strict();
+const SpaceParams = z.object({ spaceId: Id }).strict();
 const WorkflowBody = z.object({
   responsibleUserId: Id.nullable(),
   reviewAt: z.string().datetime({ offset: true }).nullable(),
@@ -118,6 +119,26 @@ export async function processReminderOutbox(context: AppContext, now = new Date(
 
 export function registerWorkflowRoutes(app: FastifyInstance, context: AppContext): void {
   const { db } = context;
+  app.get('/spaces/:spaceId/attention', { preValidation: validateParams(SpaceParams) }, async request => {
+    const user = sessionUser(db, request);
+    const { spaceId } = request.params as z.infer<typeof SpaceParams>;
+    if (!getSpaceAccess(db, user, spaceId)?.canRead) throw notFound();
+    // Filter in SQL so work remains proportional to configured workflow rows, then
+    // apply the full layered document ACL (including every parent) before returning.
+    const candidates = db.prepare(`SELECT d.id AS document_id,w.responsible_user_id,u.name AS responsible_name,w.review_at,w.due_at
+      FROM documents d JOIN document_workflow w ON w.document_id=d.id
+      LEFT JOIN users u ON u.id=w.responsible_user_id
+      WHERE d.space_id=? AND (w.review_at IS NOT NULL OR w.due_at IS NOT NULL)
+      ORDER BY d.id`).all(spaceId) as Array<{
+        document_id: string; responsible_user_id: string | null; responsible_name: string | null;
+        review_at: string | null; due_at: string | null;
+      }>;
+    const items: AttentionItem[] = candidates.flatMap(row => getDocumentAccess(db, user, row.document_id)?.canRead ? [{
+      documentId: row.document_id, responsibleUserId: row.responsible_user_id,
+      responsibleName: row.responsible_name, reviewAt: row.review_at, dueAt: row.due_at,
+    }] : []);
+    return { items };
+  });
   app.get('/documents/:id/workflow', { config:{agentAccess:{scope:'read',operation:'document.read',documentParam:'id',allowSpaceBound:true}}, preValidation: validateParams(DocumentParams) }, async request => {
     const user = request.agentPrincipal?.userId ?? sessionUser(db, request);
     const { id } = request.params as z.infer<typeof DocumentParams>;

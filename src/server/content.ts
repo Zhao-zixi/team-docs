@@ -125,6 +125,16 @@ function excerpt(body: string, limit = 240): string {
   return compact.length > limit ? `${compact.slice(0, limit)}…` : compact;
 }
 
+function excerptAtFirstMatch(body: string, needle: string, limit = 240): string {
+  const compact = body.replace(/\s+/g, ' ').trim();
+  const hit = compact.toLocaleLowerCase().indexOf(needle.replace(/\s+/g, " "));
+  if (hit < 0 || hit + needle.length <= limit || compact.length <= limit) return excerpt(body, limit);
+  let start = Math.max(0, hit - Math.floor((limit - needle.length) / 2));
+  const end = Math.min(compact.length, start + limit);
+  start = Math.max(0, end - limit);
+  return `${start > 0 ? '…' : ''}${compact.slice(start, end)}${end < compact.length ? '…' : ''}`;
+}
+
 function toSummary(row: DocumentRow, access: NonNullable<ReturnType<typeof getDocumentAccess>>): DocumentSummary {
   return { id: row.id, spaceId: row.space_id, parentId: row.parent_id, title: row.title, excerpt: excerpt(row.body), visibility: row.visibility,
     version: row.version, updatedAt: row.updated_at, updatedByName: row.updated_by_name,
@@ -455,17 +465,28 @@ export function registerContentRoutes(app: FastifyInstance, { db }: AppContext):
       if (!selectedSpace || selectedSpace.team_id !== teamId) throw notFound();
       visibleSpace(db, user.id, selectedSpaceId);
     }
-    const ids = listVisibleDocumentIds(db, user.id, teamId!);
-    const matches: DocumentSummary[] = [];
+    const ids = listVisibleDocumentIds(db, user.id, teamId!, selectedSpaceId);
+    const textById = db.prepare('SELECT title, body FROM documents WHERE id=?');
+    const titleMatches: string[] = [];
+    const bodyMatches: string[] = [];
+    // IDs already passed inherited ACL checks. Resolve full metadata for the requested page only.
     for (const id of ids) {
-      const access = getDocumentAccess(db, user.id, id);
-      if (!access?.canRead || (selectedSpaceId && access.spaceId !== selectedSpaceId)) continue;
-      const row = getDocument(db, id);
+      const row = textById.get(id) as Pick<DocumentRow, 'title' | 'body'> | undefined;
       if (!row) continue;
-      if (`${row.title}\n${row.body}`.toLocaleLowerCase().includes(needle)) matches.push(toSummary(row, access));
+      if (row.title.toLocaleLowerCase().includes(needle)) titleMatches.push(id);
+      else if (row.body.toLocaleLowerCase().includes(needle)) bodyMatches.push(id);
     }
-    const pageResult = paginate(matches, page);
-    return { documents: pageResult.entries, hasMore: pageResult.hasMore, nextOffset: pageResult.nextOffset };
+    const results = paginate([...titleMatches, ...bodyMatches], page);
+    const documents: DocumentSummary[] = [];
+    for (const id of results.entries) {
+      const access = getDocumentAccess(db, user.id, id);
+      const row = getDocument(db, id);
+      if (!access?.canRead || !row || (selectedSpaceId && access.spaceId !== selectedSpaceId)) continue;
+      const summary = toSummary(row, access);
+      if (row.body.toLocaleLowerCase().includes(needle)) summary.excerpt = excerptAtFirstMatch(row.body, needle);
+      documents.push(summary);
+    }
+    return { documents, hasMore:results.hasMore, nextOffset:results.nextOffset };
   });
 
   app.get('/teams/:teamId/audit', { config: { agentAccess: { scope: 'manage', operation: 'audit.read', teamParam: 'teamId' } }, preValidation: validateParams(TeamParamsSchema) }, async (request) => {

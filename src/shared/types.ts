@@ -139,6 +139,10 @@ export interface DocumentWorkflow {
   documentId: string; responsibleUserId: string | null; responsibleName: string | null;
   reviewAt: string | null; lastReviewedAt: string | null; dueAt: string | null; status: 'draft' | 'in_review' | 'published'; metadataVersion: number;
 }
+export interface AttentionItem {
+  documentId: string; responsibleUserId: string | null; responsibleName: string | null;
+  reviewAt: string | null; dueAt: string | null;
+}
 export interface TeamReminderSettings { enabled: boolean; senderUserId: string | null }
 export interface ExternalRoomSummary {
   id: string; teamId: string; name: string; expiresAt: string; revokedAt: string | null;

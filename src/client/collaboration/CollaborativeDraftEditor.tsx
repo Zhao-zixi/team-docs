@@ -155,6 +155,7 @@ function CollaborativeRichBody({ document, provider, canWrite, presenceUser, onP
     }),
   ], [fragment, provider, presenceUser]);
   const editor = useEditor({
+    immediatelyRender: false,
     extensions,
     editable: canWrite,
     onUpdate: ({ editor, transaction }) => {

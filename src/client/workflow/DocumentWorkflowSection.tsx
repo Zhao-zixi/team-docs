@@ -3,16 +3,17 @@ import type { DocumentWorkflow, Member, TeamReminderSettings } from "../../share
 import { ApiError, api } from "../api";
 import { DocumentWorkflowPanel, type WorkflowSaveInput } from "./DocumentWorkflowPanel";
 
-export function DocumentWorkflowSection({ documentId, teamId, currentUserId, canManage, onError }: {
-  documentId: string; teamId: string; currentUserId: string; canManage: boolean; onError(error: unknown): void;
+export function DocumentWorkflowSection({ documentId, teamId, currentUserId, canManage, onError, initiallyOpen=false }: {
+  initiallyOpen?: boolean; documentId: string; teamId: string; currentUserId: string; canManage: boolean; onError(error: unknown): void;
 }) {
   const [workflow, setWorkflow] = useState<DocumentWorkflow | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [members, setMembers] = useState<Member[]>([]);
   const [reminders, setReminders] = useState<TeamReminderSettings>({ enabled: false, senderUserId: null });
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   useEffect(() => {
+    if (!open) return;
     let active = true;
     setLoading(true); setWorkflow(null); setMessage("");
     void Promise.all([
@@ -28,6 +29,12 @@ export function DocumentWorkflowSection({ documentId, teamId, currentUserId, can
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [documentId, teamId, canManage, onError, open]);
+
+  useEffect(() => {
+    if (initiallyOpen && !loading && open) {
+      document.querySelector(".workflow-section-wrap")?.scrollIntoView({block:"start"});
+    }
+  }, [initiallyOpen,loading,open]);
 
   const save = async (input: WorkflowSaveInput) => {
     const body = input;
