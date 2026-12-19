@@ -19,7 +19,14 @@
 
 部署测试须注明 Docker 是否存在。当前开发机未安装 Docker，Compose 镜像与 NAS 实机验证应在执行后如实记录，不能标为已通过。
 
-## 本轮验证记录
+## 知识库工作区回归
+
+- `tests/api/attention.test.ts` 检查计划的空间边界、受限父级和直接授权。与文档列表一样，隐藏的文档不能进入计划或计数。
+- `tests/api/search-context.test.ts` 检查标题优先、正文命中附近的摘要和访问边界。
+- `npm run test:e2e` 依次运行主流程、外部资料室和工作区三个套件。每个进程独立启动生产构建和临时数据库。单独验证工作区可运行 `npx playwright test tests/e2e/workspace.spec.ts`。
+- 工作区流程覆盖刷新后的收藏和最近浏览、个人计划筛选、失效搜索结果保留当前草稿、限定知识库、取消及确认跨库跳转、模板建文档、阅读大纲和 375px 布局。示例账号仅用于本地测试。
+
+## 早期基线验证记录
 
 - `npm run typecheck`：通过，前端与服务端 TypeScript 检查均通过。
 - `npm test`：Vitest 46/46 通过，ops 3/3 通过。

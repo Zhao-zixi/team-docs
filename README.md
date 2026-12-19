@@ -2,9 +2,18 @@
 
 把团队文档放在自己的 NAS 或服务器上，成员通过网页查看和编辑。正文以 Markdown 保存，支持源码和富文本编辑，并按团队、知识库和文档管理访问权限。
 
-[![TeamShelf 文档编辑界面](docs/images/teamshelf-editor-demo.png)](docs/images/teamshelf-editor-demo.png)
+[![知屿知识库首页，直接查看目录、收藏和复核计划](docs/images/teamshelf-workspace.webp)](docs/images/teamshelf-workspace.webp)
 
-*演示截图使用隔离数据库和虚构团队数据。页面展示 Markdown 编辑与预览；下方图示说明网页用户与 Agent 共用同一套服务端权限。*
+[阅读页](docs/images/teamshelf-reading.webp) · [手机首页](docs/images/teamshelf-mobile.webp) · [复核与到期](docs/images/teamshelf-review-queue.webp)
+
+截图来自隔离数据库中的虚构团队。网页和 Agent 都遵循服务端权限。升级此版无需为首页新建数据表。
+
+## 常用操作
+
+- 按 **Ctrl + K** 或 **⌘ K** 搜索有权阅读的团队文档，标题命中优先。点击「全部知识库」可限定到当前库，用上下键选择，回车打开。
+- 点击星标收藏。每个知识库各自记录最近打开的 30 篇文档。两项都按用户、团队和知识库隔离，仅在当前浏览器保存文档 ID，不跨设备同步。清空最近浏览会保留收藏。
+- 进入「复核与到期」，勾选「我负责的」筛选计划，点击标题展开该文档的负责人和复核设置。橙色数字按待复核或已到期的文档去重计数。
+- 创建文档时可选会议纪要、技术决策或故障复盘模板。阅读时点击「本页目录」跳到对应章节。复制代码需要浏览器允许剪贴板访问，在局域网 HTTP 页面上可能需要手动复制。
 
 ![浏览器与 Agent 共用服务端权限校验、SQLite 与备份架构](docs/images/teamshelf-architecture.svg)
 
