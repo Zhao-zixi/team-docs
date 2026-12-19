@@ -93,6 +93,25 @@ describe('search result context and order', () => {
     expect(bodyResult.excerpt.startsWith('…')).toBe(true);
   });
 
+  it('rechecks current ancestor grants on consecutive searches using the same connection', async () => {
+    const parent = addDocument('Private folder', '', isoNow(), 'restricted');
+    const child = addDocument('Inherited note', 'urgent-review', isoNow());
+    db.prepare('UPDATE documents SET parent_id=? WHERE id=?').run(parent, child);
+    const q = `q=urgent-review&spaceId=${spaceId}`;
+    const read = async (token: string) => {
+      const response = await search(token, q);
+      expect(response.statusCode).toBe(200);
+      return response.json().documents.map((document: { id: string }) => document.id);
+    };
+    expect(await read(ownerToken)).toEqual([child]);
+    expect(await read(viewerToken)).toEqual([]);
+    db.prepare("INSERT INTO document_grants(document_id,user_id,role) VALUES(?,?,'viewer')").run(parent, viewerId);
+    expect(await read(viewerToken)).toEqual([child]);
+    db.prepare('DELETE FROM document_grants WHERE document_id=? AND user_id=?').run(parent, viewerId);
+    expect(await read(viewerToken)).toEqual([]);
+    expect(await read(ownerToken)).toEqual([child]);
+  });
+
   it('does not expose body matches from documents hidden by document ACLs', async () => {
     addDocument('Private', 'unshared-phrase', '2025-01-01T00:00:00.000Z', 'restricted');
     const result = await search(viewerToken, 'q=unshared-phrase');

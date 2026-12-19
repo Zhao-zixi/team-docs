@@ -94,16 +94,25 @@ function documentAccessForRow(row: DocumentRow): Pick<DocumentAccess, 'canRead' 
   return { canRead, canEdit, canManage: manager };
 }
 
+// Reuse only the compiled SQL on this connection. Each lookup reads current grants
+// and membership, including changes made since the preceding lookup.
+const accessStatements = new WeakMap<Db, ReturnType<Db['prepare']>>();
+
 function documentAccessRow(db: Db, userId: string, documentId: string): DocumentRow | undefined {
-  return db.prepare(`
-    SELECT d.id, d.parent_id, d.space_id, d.visibility AS document_visibility, d.version,
-      s.team_id, s.visibility, m.role,
-      (SELECT sg.role FROM space_grants sg WHERE sg.space_id=s.id AND sg.user_id=?) AS grant_role,
-      (SELECT dg.role FROM document_grants dg WHERE dg.document_id=d.id AND dg.user_id=?) AS document_grant_role
-    FROM documents d JOIN spaces s ON s.id=d.space_id
-    JOIN members m ON m.team_id=s.team_id AND m.user_id=?
-    WHERE d.id=?
-  `).get(userId, userId, userId, documentId) as DocumentRow | undefined;
+  let query = accessStatements.get(db);
+  if (!query) {
+    query = db.prepare(`
+      SELECT d.id, d.parent_id, d.space_id, d.visibility AS document_visibility, d.version,
+        s.team_id, s.visibility, m.role,
+        (SELECT sg.role FROM space_grants sg WHERE sg.space_id=s.id AND sg.user_id=?) AS grant_role,
+        (SELECT dg.role FROM document_grants dg WHERE dg.document_id=d.id AND dg.user_id=?) AS document_grant_role
+      FROM documents d JOIN spaces s ON s.id=d.space_id
+      JOIN members m ON m.team_id=s.team_id AND m.user_id=?
+      WHERE d.id=?
+    `);
+    accessStatements.set(db, query);
+  }
+  return query.get(userId, userId, userId, documentId) as DocumentRow | undefined;
 }
 
 export function getDocumentAccess(db: Db, userId: string, documentId: string): DocumentAccess | undefined {
@@ -138,12 +147,12 @@ export function getDocumentAccess(db: Db, userId: string, documentId: string): D
   };
 }
 
-export function listVisibleDocumentIds(db: Db, userId: string, teamId: string): string[] {
+export function listVisibleDocumentIds(db: Db, userId: string, teamId: string, spaceId?: string): string[] {
   const candidates = db.prepare(`
     SELECT d.id
     FROM documents d JOIN spaces s ON s.id=d.space_id
-    WHERE s.team_id=?
+    WHERE s.team_id=? AND (? IS NULL OR d.space_id=?)
     ORDER BY d.updated_at DESC, d.id
-  `).all(teamId) as Array<{ id: string }>;
+  `).all(teamId, spaceId ?? null, spaceId ?? null) as Array<{ id: string }>;
   return candidates.filter(({ id }) => getDocumentAccess(db, userId, id)?.canRead).map(({ id }) => id);
 }

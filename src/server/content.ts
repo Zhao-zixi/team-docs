@@ -465,13 +465,13 @@ export function registerContentRoutes(app: FastifyInstance, { db }: AppContext):
       if (!selectedSpace || selectedSpace.team_id !== teamId) throw notFound();
       visibleSpace(db, user.id, selectedSpaceId);
     }
-    const ids = listVisibleDocumentIds(db, user.id, teamId!);
+    const ids = listVisibleDocumentIds(db, user.id, teamId!, selectedSpaceId);
+    const textById = db.prepare('SELECT title, body FROM documents WHERE id=?');
     const titleMatches: string[] = [];
     const bodyMatches: string[] = [];
+    // IDs already passed inherited ACL checks. Resolve full metadata for the requested page only.
     for (const id of ids) {
-      const access = getDocumentAccess(db, user.id, id);
-      if (!access?.canRead || (selectedSpaceId && access.spaceId !== selectedSpaceId)) continue;
-      const row = getDocument(db, id);
+      const row = textById.get(id) as Pick<DocumentRow, 'title' | 'body'> | undefined;
       if (!row) continue;
       if (row.title.toLocaleLowerCase().includes(needle)) titleMatches.push(id);
       else if (row.body.toLocaleLowerCase().includes(needle)) bodyMatches.push(id);
